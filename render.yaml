@@ -1,0 +1,29 @@
+services:
+  - type: web
+    name: tutor-fee-tracker
+    runtime: python
+    plan: starter
+    buildCommand: python -m py_compile server.py
+    startCommand: python server.py
+    healthCheckPath: /
+    disk:
+      name: tutor-fee-data
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: APP_HOST
+        value: 0.0.0.0
+      - key: APP_DB
+        value: /var/data/payments.sqlite3
+      - key: APP_COOKIE_SECURE
+        value: "1"
+      - key: SMTP_HOST
+        value: smtp.resend.com
+      - key: SMTP_PORT
+        value: "587"
+      - key: SMTP_USER
+        value: resend
+      - key: SMTP_PASSWORD
+        sync: false
+      - key: SMTP_FROM
+        sync: false
