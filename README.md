@@ -1,12 +1,13 @@
 # Tutor fee tracker
 
-This app supports separate accounts. Each account can add multiple tutors; every tutor has an independent monthly fee, tuition start month, and payment history. Accounts and payments are stored in the server's SQLite database.
+This app supports separate accounts. Each account can add multiple tutors; every tutor has an independent monthly fee, tuition start month, and payment history. Local runs use SQLite. Public deployments can use PostgreSQL through `DATABASE_URL`.
 
 ## Run locally
 
 From this folder, run:
 
 ```powershell
+python -m pip install -r requirements.txt
 python server.py
 ```
 
@@ -24,19 +25,20 @@ python server.py reset-password your@email.com
 
 Use the email address for your account. Enter and confirm a new password when prompted; the password is not displayed as you type. Choose at least 10 characters. The command preserves tutor/payment data and signs out existing sessions for that account. It can run while the app server is running.
 
-## Publish on Render and configure reset email
+## Publish free on Render
 
-The included `render.yaml` prepares a Render web service with a persistent disk for the SQLite database. Render requires a paid web-service plan for persistent disks; without one, account and payment records would be lost when the service restarts or redeploys.
+The included `render.yaml` uses Render's free web service with a Neon PostgreSQL database, so it does not need a paid persistent disk. Free services can sleep, take about a minute to wake, and have usage limits. Neon can pause its free database when idle. These plans can change; check the provider dashboards and avoid adding a payment method if you want to stay within a $0 budget.
 
-1. Create a private GitHub repository and push the app files. The `.gitignore` deliberately excludes the local `data\` database and secrets.
-2. In Render, create a Blueprint from that repository and deploy `render.yaml`.
-3. Create a Resend account, verify a sending domain, and create an API key. See [Resend SMTP setup](https://resend.com/docs/send-with-smtp).
-4. In the Render service's environment settings, add `SMTP_FROM` using an address on the verified domain, `SMTP_PASSWORD` using the Resend API key, and `PUBLIC_BASE_URL` using the deployed HTTPS address (for example, `https://your-service.onrender.com`). Do not put the API key in source code or commit it.
-5. Redeploy after saving the environment values. Test **Forgot password?** with an account email.
+1. Create a **private** GitHub repository. Push `index.html`, `server.py`, `test_server.py`, `requirements.txt`, `render.yaml`, `.gitignore`, and this README. Do not upload `data\payments.sqlite3`; `.gitignore` excludes local data when using Git.
+2. Create a free project at [Neon](https://neon.com/). Copy its PostgreSQL connection string (use the pooled connection string if offered).
+3. Create a free [Brevo](https://www.brevo.com/) account. Add a sender using an email address you can verify, then create a transactional email API key. You can verify a personal email address without owning a domain; domain authentication is recommended for deliverability, and free-email senders may be flagged by inbox providers. See [Brevo's sender setup](https://help.brevo.com/hc/en-us/articles/208836149-Create-a-new-sender-From-name-and-From-email) and [transactional email API](https://developers.brevo.com/docs/send-a-transactional-email).
+4. In [Render](https://dashboard.render.com/), create a Blueprint from your GitHub repository and choose the **Free** service plan. Enter the Neon connection string as `DATABASE_URL`, the Brevo API key as `BREVO_API_KEY`, and your verified sender as `MAIL_FROM_EMAIL`. Keep secrets in Render's environment settings, not in GitHub.
+5. After the first deploy, copy your Render HTTPS address (for example, `https://your-service.onrender.com`) and add it as `PUBLIC_BASE_URL` in the Render environment settings. Save and redeploy.
+6. Test sign-up and **Forgot password?** using an email account you control.
 
-The email service settings use Resend SMTP (`smtp.resend.com`, port `587`, username `resend`). To use a different SMTP provider, change `SMTP_HOST`, `SMTP_PORT`, and `SMTP_USER` in the Render environment settings. `SMTP_PASSWORD`, `SMTP_FROM`, and `PUBLIC_BASE_URL` must also be set there.
+Render blocks SMTP ports on free services, which is why password-reset email uses Brevo's HTTPS API. No custom website domain is needed; Render provides an `onrender.com` address. Free services have limits and are not guaranteed to stay online continuously.
 
-Render's [Blueprint documentation](https://render.com/docs/blueprint-spec) and [persistent disk documentation](https://render.com/docs/disks) explain deployment and storage. The public site and reset emails are not active until you create your hosting/email accounts and configure those environment settings.
+The hosted database starts empty; your local SQLite account and payment history are not automatically copied to Neon. Keep a backup of `data\payments.sqlite3` if you need that data.
 
 ## Use from other devices
 
@@ -46,7 +48,8 @@ Optional settings:
 
 - `APP_HOST` — interface to bind; defaults to `127.0.0.1`.
 - `APP_PORT` — port override; otherwise the server uses the host's `PORT`, defaulting to `8000`.
-- `APP_DB` — SQLite database path; defaults to `data\payments.sqlite3` in this folder.
+- `APP_DB` — local SQLite database path; defaults to `data\payments.sqlite3` in this folder. Ignored when `DATABASE_URL` is set.
+- `DATABASE_URL` — PostgreSQL connection string for the hosted database.
 - `APP_COOKIE_SECURE` — set to `1` when serving through HTTPS.
 - `PUBLIC_BASE_URL` — public HTTPS URL used to build reset links.
-- `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM` — credentials and settings for the SMTP provider. Port `465`/`2465` uses implicit TLS; other ports use STARTTLS.
+- `BREVO_API_KEY`, `MAIL_FROM_EMAIL`, `MAIL_FROM_NAME` — Brevo API credentials and verified sender settings for reset emails.

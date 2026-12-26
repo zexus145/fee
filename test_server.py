@@ -234,23 +234,27 @@ class PaymentServerTests(unittest.TestCase):
         self.assertIn("If an account exists", payload["message"])
         send_email.assert_not_called()
 
-    def test_reset_email_contains_fragment_token_and_uses_starttls(self):
+    def test_reset_email_contains_fragment_token_and_uses_provider_api(self):
         settings = {
-            "host": "smtp.example.com",
-            "port": 587,
-            "username": "user",
-            "password": "secret",
-            "sender": "Tutor Tracker <noreply@example.com>",
+            "api_key": "api-secret",
+            "sender_email": "sender@example.com",
+            "sender_name": "Tutor Tracker",
             "base_url": "https://tracker.example.com",
         }
-        with patch("server.smtplib.SMTP") as smtp_factory:
-            smtp = smtp_factory.return_value.__enter__.return_value
+        with patch("server.urllib.request.urlopen") as send_request:
+            send_request.return_value.__enter__.return_value.status = 201
             send_password_reset_email("student@example.com", "one-time-token", settings)
 
-        smtp.starttls.assert_called_once()
-        smtp.login.assert_called_once_with("user", "secret")
-        message = smtp.send_message.call_args.args[0]
-        self.assertIn("https://tracker.example.com/#reset=one-time-token", message.get_content())
+        request = send_request.call_args.args[0]
+        self.assertEqual(request.full_url, "https://api.brevo.com/v3/smtp/email")
+        headers = {name.lower(): value for name, value in request.header_items()}
+        self.assertEqual(headers["api-key"], "api-secret")
+        message = json.loads(request.data)
+        self.assertEqual(message["to"][0]["email"], "student@example.com")
+        self.assertIn(
+            "https://tracker.example.com/#reset=one-time-token",
+            message["textContent"],
+        )
 
     def test_forgot_password_requests_are_rate_limited(self):
         self.assertEqual(self.register()[0], 200)
